@@ -245,13 +245,19 @@ export const SoilEntryView: React.FC<SoilEntryViewProps> = ({
       }
     });
 
+    // Helper seguro que preserva 0.00 real (evita que parseFloat("0") || fallback vire fallback!)
+    const parseNumSafe = (val: string, fallback: number): number => {
+      const n = parseFloat(String(val ?? '').replace(',', '.'));
+      return isNaN(n) ? fallback : n;
+    };
+
     // Constrói objetos SoilSample completos para cada linha da tabela
     const newSamplesToRegister: SoilSample[] = samplesTable.map((row, idx) => {
-      const ca = parseFloat(row.ca) || 2.4;
-      const mg = parseFloat(row.mg) || 0.85;
-      const k = parseFloat(row.k) || 0.22;
-      const al = parseFloat(row.al) || 0.0;
-      const hAl = parseFloat(row.hAl) || 3.5;
+      const ca = parseNumSafe(row.ca, 0);
+      const mg = parseNumSafe(row.mg, 0);
+      const k = parseNumSafe(row.k, 0);
+      const al = parseNumSafe(row.al, 0);
+      const hAl = parseNumSafe(row.hAl, 0);
 
       return {
         id: `sample-${Date.now()}-${idx}`,
@@ -266,15 +272,15 @@ export const SoilEntryView: React.FC<SoilEntryViewProps> = ({
         extractedViaOcr: entryMode === 'ocr',
         ocrConfirmedByUser: true,
         isDemo: false,
-        phH2o: parseFloat(row.ph) || 5.6,
-        pMehlich1: parseFloat(row.p) || 12.0,
+        phH2o: parseNumSafe(row.ph, 5.6),
+        pMehlich1: parseNumSafe(row.p, 0),
         kCmolc: k,
         caCmolc: ca,
         mgCmolc: mg,
         alCmolc: al,
         hAlCmolc: hAl,
-        moGKg: parseFloat(row.mo) || 22.0,
-        clayPercent: parseFloat(row.clay) || 38.0
+        moGKg: parseNumSafe(row.mo, 20.0),
+        clayPercent: parseNumSafe(row.clay, 36.0)
       };
     });
 
