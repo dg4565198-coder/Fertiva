@@ -13,8 +13,9 @@ import { LibraryView } from './views/LibraryView';
 import { ReportsView } from './views/ReportsView';
 import { AdminView } from './views/AdminView';
 
-import { Property, Plot, SoilSample, UserAccount, SubscriptionTier, TechnicalReference } from './types';
+import { Property, Plot, SoilSample, UserAccount, SubscriptionTier, TechnicalReference, CustomPrescription } from './types';
 import { INITIAL_USERS, DEMO_PROPERTIES, DEMO_PLOTS, DEMO_SOIL_SAMPLES, TECHNICAL_REFERENCES_CATALOG } from './data/mockData';
+import { loadCustomPrescriptions, saveCustomPrescriptions } from './lib/customPrescriptionStorage';
 
 export function App() {
   const [currentTab, setCurrentTab] = useState<NavTab>('dashboard');
@@ -125,6 +126,48 @@ export function App() {
     }
     return DEMO_SOIL_SAMPLES;
   });
+
+  // Receitas de Adubação Personalizada do Agrônomo (persistidas)
+  const [customPrescriptions, setCustomPrescriptions] = useState<CustomPrescription[]>(() =>
+    loadCustomPrescriptions()
+  );
+  const [activePrescriptionId, setActivePrescriptionId] = useState<string | null>(() => {
+    return localStorage.getItem('fertiva_active_custom_rx_id') || null;
+  });
+
+  const handleSaveCustomPrescription = (rx: CustomPrescription, setAsActive = true) => {
+    setCustomPrescriptions((prev) => {
+      const exists = prev.some((item) => item.id === rx.id);
+      const updated = exists ? prev.map((item) => (item.id === rx.id ? rx : item)) : [rx, ...prev];
+      saveCustomPrescriptions(updated);
+      return updated;
+    });
+    if (setAsActive) {
+      setActivePrescriptionId(rx.id);
+      localStorage.setItem('fertiva_active_custom_rx_id', rx.id);
+    }
+  };
+
+  const handleDeleteCustomPrescription = (id: string) => {
+    setCustomPrescriptions((prev) => {
+      const updated = prev.filter((item) => item.id !== id);
+      saveCustomPrescriptions(updated);
+      return updated;
+    });
+    if (activePrescriptionId === id) {
+      setActivePrescriptionId(null);
+      localStorage.removeItem('fertiva_active_custom_rx_id');
+    }
+  };
+
+  const handleSetActivePrescription = (id: string | null) => {
+    setActivePrescriptionId(id);
+    if (id) localStorage.setItem('fertiva_active_custom_rx_id', id);
+    else localStorage.removeItem('fertiva_active_custom_rx_id');
+  };
+
+  const activeCustomPrescription =
+    customPrescriptions.find((r) => r.id === activePrescriptionId) || null;
 
   // Amostra e talhão selecionados (persistidos)
   const [selectedSampleId, setSelectedSampleId] = useState<string>(() => {
@@ -387,6 +430,12 @@ export function App() {
               sample={selectedSample}
               plot={selectedPlot}
               references={references}
+              currentUser={currentUser}
+              savedPrescriptions={customPrescriptions}
+              activePrescriptionId={activePrescriptionId}
+              onSavePrescription={handleSaveCustomPrescription}
+              onDeletePrescription={handleDeleteCustomPrescription}
+              onSetActivePrescription={handleSetActivePrescription}
               onNavigate={setCurrentTab}
             />
           )}
@@ -405,6 +454,8 @@ export function App() {
               plot={selectedPlot}
               property={selectedProperty}
               currentRole={currentUser.role}
+              customPrescriptions={customPrescriptions}
+              activeCustomPrescription={activeCustomPrescription}
             />
           )}
 

@@ -1,7 +1,9 @@
 import React, { useState, useMemo } from 'react';
-import { SoilSample, Plot, TechnicalReference } from '../types';
+import { SoilSample, Plot, TechnicalReference, CustomPrescription, UserAccount, NutrientProfile } from '../types';
 import { getAllActiveCrops, getCropAgronomicRule } from '../lib/agronomicEngine';
 import { OFFICIAL_FERTILIZERS, OfficialFertilizer } from '../data/fertilizerCatalog';
+import { CustomFertilizationPanel } from '../components/CustomFertilizationPanel';
+import { fertilizerToGuarantees } from '../lib/customPrescriptionStorage';
 import {
   Wheat,
   TrendingUp,
@@ -35,6 +37,12 @@ interface FertilizationViewProps {
   sample: SoilSample | null;
   plot: Plot | null;
   references?: TechnicalReference[];
+  currentUser?: UserAccount | null;
+  savedPrescriptions?: CustomPrescription[];
+  activePrescriptionId?: string | null;
+  onSavePrescription?: (rx: CustomPrescription, setAsActive?: boolean) => void;
+  onDeletePrescription?: (id: string) => void;
+  onSetActivePrescription?: (id: string | null) => void;
   onNavigate: (tab: NavTab) => void;
 }
 
@@ -322,6 +330,12 @@ export const FertilizationView: React.FC<FertilizationViewProps> = ({
   sample,
   plot,
   references,
+  currentUser,
+  savedPrescriptions = [],
+  activePrescriptionId = null,
+  onSavePrescription,
+  onDeletePrescription,
+  onSetActivePrescription,
   onNavigate
 }) => {
   const availableCrops = getAllActiveCrops(references);
@@ -469,6 +483,8 @@ export const FertilizationView: React.FC<FertilizationViewProps> = ({
     caSupplied: number;
     sSupplied: number;
     explanation: string;
+    productSourceId?: string;
+    guarantees?: NutrientProfile;
   }) => {
     const doseKgHa = params.doseKgHa;
     const bags50kgHa = Number((doseKgHa / 50).toFixed(1));
@@ -529,6 +545,8 @@ export const FertilizationView: React.FC<FertilizationViewProps> = ({
         kSupplied: kFromNpk,
         caSupplied: caFromNpk,
         sSupplied: sFromNpk,
+        productSourceId: npkFert.id,
+        guarantees: fertilizerToGuarantees(npkFert),
         explanation: `Atende 100% do Fósforo (${pFromNpk} kg/ha P₂O₅) e supre o arranque inicial de N e K.`
       })
     );
@@ -553,6 +571,8 @@ export const FertilizationView: React.FC<FertilizationViewProps> = ({
           kSupplied: 0,
           caSupplied: 0,
           sSupplied: sFromN,
+          productSourceId: nFert.id,
+          guarantees: fertilizerToGuarantees(nFert),
           explanation: `Complementa a exigência vegetativa de Nitrogênio (${nFaltaCob} kg/ha de N).`
         })
       );
@@ -578,6 +598,8 @@ export const FertilizationView: React.FC<FertilizationViewProps> = ({
           kSupplied: kFaltaCob,
           caSupplied: 0,
           sSupplied: sFromK,
+          productSourceId: kFert.id,
+          guarantees: fertilizerToGuarantees(kFert),
           explanation: `Suprimento potássico para enchimento de grãos/frutos (${kFaltaCob} kg/ha de K₂O).`
         })
       );
@@ -605,6 +627,8 @@ export const FertilizationView: React.FC<FertilizationViewProps> = ({
         kSupplied: 0,
         caSupplied: caFromP,
         sSupplied: sFromP,
+        productSourceId: pFert.id,
+        guarantees: fertilizerToGuarantees(pFert),
         explanation: `Fornece ${pFromP} kg/ha de P₂O₅ solúvel no sulco de plantio.`
       })
     );
@@ -629,6 +653,8 @@ export const FertilizationView: React.FC<FertilizationViewProps> = ({
           kSupplied: 0,
           caSupplied: 0,
           sSupplied: sFromN,
+          productSourceId: nFert.id,
+          guarantees: fertilizerToGuarantees(nFert),
           explanation: `Aplicação parcelada em estádios de maior absorção foliar.`
         })
       );
@@ -653,6 +679,8 @@ export const FertilizationView: React.FC<FertilizationViewProps> = ({
           kSupplied: kDemanda,
           caSupplied: 0,
           sSupplied: sFromK,
+          productSourceId: kFert.id,
+          guarantees: fertilizerToGuarantees(kFert),
           explanation: `Atende os ${kDemanda} kg/ha de K₂O exigidos pela cultura.`
         })
       );
@@ -1055,11 +1083,11 @@ export const FertilizationView: React.FC<FertilizationViewProps> = ({
             </p>
           </div>
 
-          {/* Abas de Estratégia: Formulado NPK vs Matérias-Primas Simples */}
-          <div className="flex items-center p-1 bg-gray-100 rounded-xl">
+          {/* Abas de Estratégia: Formulado NPK vs Matérias-Primas Simples vs Personalizada */}
+          <div className="flex flex-wrap items-center p-1 bg-gray-100 rounded-xl gap-1">
             <button
               onClick={() => setStrategy('formulado')}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 strategy === 'formulado'
                   ? 'bg-white text-[#173F2B] shadow-xs'
                   : 'text-gray-500 hover:text-gray-900'
@@ -1069,17 +1097,81 @@ export const FertilizationView: React.FC<FertilizationViewProps> = ({
             </button>
             <button
               onClick={() => setStrategy('simples')}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 strategy === 'simples'
                   ? 'bg-white text-[#173F2B] shadow-xs'
                   : 'text-gray-500 hover:text-gray-900'
               }`}
             >
-              Matérias-Primas Simples (MAP / Ureia / KCl)
+              Matérias-Primas Simples
+            </button>
+            <button
+              onClick={() => setStrategy('custom')}
+              className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                strategy === 'custom'
+                  ? 'bg-amber-500 text-white shadow-xs'
+                  : 'text-amber-900 bg-amber-50/70 hover:bg-amber-100 border border-amber-200'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Personalizada (Agrônomo)</span>
+              {savedPrescriptions.length > 0 && (
+                <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-black ${
+                  strategy === 'custom' ? 'bg-white/25 text-white' : 'bg-amber-200 text-amber-950'
+                }`}>
+                  {savedPrescriptions.length}
+                </span>
+              )}
             </button>
           </div>
         </div>
 
+        {/* MODO PERSONALIZADO (PRESCRIÇÃO DO AGRÔNOMO) */}
+        {strategy === 'custom' ? (
+          <CustomFertilizationPanel
+            sample={sample}
+            plot={plot}
+            crop={crop}
+            yieldGoalLabel={currentYieldOption?.label || 'Média Regional'}
+            plotArea={plotArea}
+            applicationMode={applicationMode}
+            spacingRow={safeRow}
+            spacingPlant={safePlant}
+            plantsPerHa={plantsPerHa}
+            officialReference={{
+              sourceTitle,
+              n: nDemanda,
+              p2o5: pDemanda,
+              k2o: kDemanda,
+              items: commercialItems.map((ci) => ({
+                timing: ci.timing,
+                name: ci.name,
+                doseKgHa: ci.doseKgHa,
+                productSourceId: ci.productSourceId,
+                guarantees: ci.guarantees || {
+                  n: ci.doseKgHa > 0 ? Number(((ci.nSupplied / ci.doseKgHa) * 100).toFixed(1)) : 0,
+                  p2o5: ci.doseKgHa > 0 ? Number(((ci.pSupplied / ci.doseKgHa) * 100).toFixed(1)) : 0,
+                  k2o: ci.doseKgHa > 0 ? Number(((ci.kSupplied / ci.doseKgHa) * 100).toFixed(1)) : 0,
+                  s: ci.doseKgHa > 0 ? Number(((ci.sSupplied / ci.doseKgHa) * 100).toFixed(1)) : 0,
+                  ca: ci.doseKgHa > 0 ? Number(((ci.caSupplied / ci.doseKgHa) * 100).toFixed(1)) : 0,
+                  mg: 0,
+                  b: 0,
+                  zn: 0,
+                  cu: 0,
+                  mn: 0
+                }
+              }))
+            }}
+            currentUser={currentUser}
+            savedPrescriptions={savedPrescriptions}
+            activePrescriptionId={activePrescriptionId}
+            onSavePrescription={(rx, setAsActive) => onSavePrescription?.(rx, setAsActive)}
+            onDeletePrescription={(id) => onDeletePrescription?.(id)}
+            onSetActivePrescription={(id) => onSetActivePrescription?.(id)}
+            onNavigate={onNavigate}
+          />
+        ) : (
+        <>
         {/* Controles de Seleção de Produtos */}
         {strategy === 'formulado' ? (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-emerald-50/50 p-4 rounded-xl border border-emerald-100">
@@ -1476,6 +1568,8 @@ export const FertilizationView: React.FC<FertilizationViewProps> = ({
             </p>
           </div>
         </div>
+        </>
+        )}
       </div>
 
       {/* Próximo Passo: Emissão do Relatório Técnico */}

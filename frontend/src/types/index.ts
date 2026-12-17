@@ -182,3 +182,72 @@ export interface FertilizationPlan {
   memory: string[];
   source: string;
 }
+
+// ======================================================
+// ADUBAÇÃO PERSONALIZADA (PRESCRIÇÃO DO AGRÔNOMO)
+// ======================================================
+
+export interface NutrientProfile {
+  n: number;
+  p2o5: number;
+  k2o: number;
+  s: number;
+  ca: number;
+  mg: number;
+  b: number;
+  zn: number;
+  cu: number;
+  mn: number;
+}
+
+export type PrescriptionApplicationMethod =
+  | 'Sulco de Plantio'
+  | 'Cobertura a Lanço'
+  | 'Cova / Coroamento'
+  | 'Fertirrigação'
+  | 'Foliar'
+  | 'Incorporado Pré-Plantio';
+
+export type PriceUnitType = 'ton' | 'bag50' | 'kg';
+
+export interface CustomFertilizerLineItem {
+  id: string;
+  phaseName: string;
+  timingLabel: string;
+  method: PrescriptionApplicationMethod;
+  productSourceId?: string; // ID do catálogo oficial ou 'custom'
+  productName: string;
+  guarantees: NutrientProfile; // % de garantia de cada nutriente
+  doseKgHa: number;
+  pricePerUnit?: number;
+  priceUnit?: PriceUnitType;
+  notes?: string;
+}
+
+export interface CustomPrescription {
+  id: string;
+  title: string;
+  season: string;
+  plotId?: string;
+  plotName?: string;
+  sampleId?: string;
+  crop: string;
+  yieldGoalLabel: string;
+  areaHa: number;
+  doseUnit: 'hectare' | 'linear' | 'planta';
+  spacingRow: number;
+  spacingPlant: number;
+  targetNutrients: NutrientProfile; // Meta do agrônomo (kg/ha)
+  items: CustomFertilizerLineItem[];
+  referenceSnapshot: {
+    sourceTitle: string;
+    n: number;
+    p2o5: number;
+    k2o: number;
+  };
+  justification: string;
+  agronomistName: string;
+  agronomistCrea: string;
+  createdAt: string;
+  updatedAt: string;
+}

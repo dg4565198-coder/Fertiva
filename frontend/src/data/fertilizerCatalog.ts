@@ -13,6 +13,10 @@ export interface OfficialFertilizer {
   caPercent?: number;
   mgPercent?: number;
   sPercent?: number;
+  bPercent?: number;
+  znPercent?: number;
+  cuPercent?: number;
+  mnPercent?: number;
   otherNutrients?: string;
   solubility20C?: string | number; // g/L em água
   solubility25C?: string | number;
@@ -282,6 +286,7 @@ export const OFFICIAL_FERTILIZERS: OfficialFertilizer[] = [
     nPercent: 0,
     p2o5Percent: 0,
     k2oPercent: 0,
+    bPercent: 17,
     otherNutrients: '17% de Boro (B)',
     notes: 'Fonte solúvel de Boro para solo e foliar.'
   },
@@ -294,6 +299,7 @@ export const OFFICIAL_FERTILIZERS: OfficialFertilizer[] = [
     p2o5Percent: 0,
     k2oPercent: 0,
     sPercent: 17,
+    znPercent: 35,
     otherNutrients: '35% de Zinco (Zn)',
     solubility20C: 670,
     notes: 'Fonte clássica concentrada de Zinco e Enxofre para arranque de grãos.'
@@ -306,8 +312,40 @@ export const OFFICIAL_FERTILIZERS: OfficialFertilizer[] = [
     nPercent: 0,
     p2o5Percent: 0,
     k2oPercent: 0,
+    bPercent: 1.8,
+    znPercent: 9,
+    cuPercent: 0.8,
+    mnPercent: 2,
     otherNutrients: '9% Zn, 3% Fe, 2% Mn, 1.8% B, 0.8% Cu, 0.1% Mo',
     notes: 'Complexo de micronutrientes de liberação gradual no solo.'
+  },
+  {
+    id: 'fert-sulfato-cobre',
+    name: 'Sulfato de Cobre',
+    category: 'micronutriente',
+    formulaChemical: 'CuSO₄.5H₂O',
+    nPercent: 0,
+    p2o5Percent: 0,
+    k2oPercent: 0,
+    sPercent: 12.8,
+    cuPercent: 25,
+    otherNutrients: '25% de Cobre (Cu)',
+    solubility20C: 316,
+    notes: 'Fonte solúvel de Cobre e Enxofre para solo e foliar.'
+  },
+  {
+    id: 'fert-sulfato-manganes',
+    name: 'Sulfato de Manganês',
+    category: 'micronutriente',
+    formulaChemical: 'MnSO₄.H₂O',
+    nPercent: 0,
+    p2o5Percent: 0,
+    k2oPercent: 0,
+    sPercent: 18,
+    mnPercent: 31,
+    otherNutrients: '31% de Manganês (Mn)',
+    solubility20C: 700,
+    notes: 'Fonte solúvel de Manganês e Enxofre para correção de deficiência em soja, café e citros.'
   },
 
   // ================= FORMULADOS COMERCIAIS NPK REGISTRADOS =================

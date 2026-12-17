@@ -1,6 +1,14 @@
-import React, { useRef } from 'react';
-import { SoilSample, Plot, Property, UserRole } from '../types';
+import React, { useRef, useState } from 'react';
+import { SoilSample, Plot, Property, UserRole, CustomPrescription } from '../types';
 import { calculateIndices, diagnoseAttributes, calculateLiming, calculateFertilization } from '../lib/agronomicEngine';
+import {
+  NUTRIENT_FIELDS,
+  computeItemCostPerHa,
+  computePrescriptionCostSummary,
+  computeSuppliedNutrients,
+  formatCurrencyBRL,
+  formatGuaranteesSummary
+} from '../lib/customPrescriptionStorage';
 import {
   Printer,
   FileCheck2,
@@ -11,7 +19,8 @@ import {
   QrCode,
   Calendar,
   Layers,
-  MapPin
+  MapPin,
+  UserCheck
 } from 'lucide-react';
 
 interface ReportsViewProps {
@@ -19,15 +28,22 @@ interface ReportsViewProps {
   plot: Plot | null;
   property: Property | null;
   currentRole: UserRole;
+  customPrescriptions?: CustomPrescription[];
+  activeCustomPrescription?: CustomPrescription | null;
 }
 
 export const ReportsView: React.FC<ReportsViewProps> = ({
   sample,
   plot,
   property,
-  currentRole
+  currentRole,
+  customPrescriptions = [],
+  activeCustomPrescription = null
 }) => {
   const reportRef = useRef<HTMLDivElement>(null);
+  const [selectedSourceMode, setSelectedSourceMode] = useState<string>(
+    activeCustomPrescription ? activeCustomPrescription.id : 'official'
+  );
 
   if (!sample) {
     return (
@@ -50,6 +66,16 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const reportId = `FERTIVA-${sample.labReportNumber || 'DOC'}-2026`;
   const emissionDate = new Date().toLocaleDateString('pt-BR');
 
+  const selectedCustomRx =
+    selectedSourceMode !== 'official'
+      ? customPrescriptions.find((r) => r.id === selectedSourceMode) || activeCustomPrescription
+      : null;
+
+  const customSupplied = selectedCustomRx ? computeSuppliedNutrients(selectedCustomRx.items) : null;
+  const customCost = selectedCustomRx
+    ? computePrescriptionCostSummary(selectedCustomRx.items, plotArea)
+    : null;
+
   const handlePrint = () => {
     window.print();
   };
@@ -57,20 +83,37 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Barra Superior de Ações */}
-      <div className="bg-white p-4 rounded-xl border border-gray-200 flex items-center justify-between gap-4 print:hidden">
+      <div className="bg-white p-4 rounded-xl border border-gray-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden">
         <div>
           <h2 className="text-lg font-bold text-gray-900">Emissão de Laudo Técnico & Relatório Agronômico</h2>
           <p className="text-xs text-gray-500">
             Documento auditável com memória de cálculo determinística e termo de apoio à decisão (CREA/CONFEA).
           </p>
         </div>
-        <button
-          onClick={handlePrint}
-          className="px-4 py-2 rounded-lg text-xs font-bold bg-[#173F2B] text-white hover:bg-[#2F7D32] flex items-center space-x-2 shadow-xs transition-all"
-        >
-          <Printer className="w-4 h-4" />
-          <span>Imprimir / Salvar como PDF</span>
-        </button>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {customPrescriptions.length > 0 && (
+            <select
+              value={selectedSourceMode}
+              onChange={(e) => setSelectedSourceMode(e.target.value)}
+              className="text-xs font-bold px-3 py-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-950 cursor-pointer"
+            >
+              <option value="official">📄 Usar Recomendação Oficial</option>
+              {customPrescriptions.map((rx) => (
+                <option key={rx.id} value={rx.id}>
+                  ✍️ {rx.title} ({rx.season})
+                </option>
+              ))}
+            </select>
+          )}
+          <button
+            onClick={handlePrint}
+            className="px-4 py-2 rounded-lg text-xs font-bold bg-[#173F2B] text-white hover:bg-[#2F7D32] flex items-center space-x-2 shadow-xs transition-all cursor-pointer"
+          >
+            <Printer className="w-4 h-4" />
+            <span>Imprimir / Salvar como PDF</span>
+          </button>
+        </div>
       </div>
 
       {/* DOCUMENTO DO LAUDO TÉCNICO OFICIAL FERTIVA (Formatado para tela e papel A4) */}
@@ -187,36 +230,135 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </div>
         </div>
 
-        {/* 3. Plano de Adubação Comercial Sugerido */}
-        <div>
-          <h3 className="text-xs font-bold text-[#173F2B] uppercase tracking-wider mb-2 border-b pb-1">
-            3. Plano de Adubação & Nutrição (Cultura: {fertilization.crop} - {fertilization.yieldGoal})
-          </h3>
-          <table className="w-full text-xs text-left border border-gray-200">
-            <thead className="bg-gray-100 font-bold text-[10px] text-gray-700 uppercase">
-              <tr>
-                <th className="p-2 border-b">Aplicação</th>
-                <th className="p-2 border-b">Fertilizante</th>
-                <th className="p-2 border-b">Garantia</th>
-                <th className="p-2 border-b">Dose (kg/ha)</th>
-                <th className="p-2 border-b">Total Talhão ({plotArea} ha)</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {fertilization.commercialPlan.map((c, i) => (
-                <tr key={i}>
-                  <td className="p-2 font-bold">{c.timing}</td>
-                  <td className="p-2 font-semibold text-gray-900">{c.fertilizerName}</td>
-                  <td className="p-2 font-mono text-[10px] text-gray-600">{c.guarantee}</td>
-                  <td className="p-2">{c.doseKgHa} kg/ha</td>
-                  <td className="p-2 font-bold text-[#173F2B]">
-                    {c.totalKg.toLocaleString('pt-BR')} kg ({Math.ceil(c.totalKg / 50)} sc 50kg)
-                  </td>
+        {/* 3. Plano de Adubação (Personalizado do Agrônomo OU Oficial) */}
+        {selectedCustomRx && customSupplied && customCost ? (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-1">
+              <h3 className="text-xs font-bold text-[#173F2B] uppercase tracking-wider">
+                3. Plano de Adubação Personalizado (Cultura: {selectedCustomRx.crop} • Safra {selectedCustomRx.season})
+              </h3>
+              <span className="text-[10px] font-black uppercase bg-amber-100 text-amber-950 border border-amber-300 px-2 py-0.5 rounded-full flex items-center gap-1">
+                <UserCheck className="w-3 h-3" />
+                Prescrição Personalizada — Responsável Técnico
+              </span>
+            </div>
+
+            <div className="text-xs bg-amber-50/50 border border-amber-200 rounded-lg p-3 flex flex-wrap justify-between gap-2">
+              <span><strong>Receita:</strong> {selectedCustomRx.title}</span>
+              <span><strong>Meta:</strong> {selectedCustomRx.yieldGoalLabel}</span>
+              <span>
+                <strong>Espaçamento:</strong> {selectedCustomRx.spacingRow}m × {selectedCustomRx.spacingPlant}m
+              </span>
+            </div>
+
+            <table className="w-full text-xs text-left border border-gray-200">
+              <thead className="bg-gray-100 font-bold text-[10px] text-gray-700 uppercase">
+                <tr>
+                  <th className="p-2 border-b">Fase / Época</th>
+                  <th className="p-2 border-b">Modo</th>
+                  <th className="p-2 border-b">Produto / Garantia</th>
+                  <th className="p-2 border-b">Dose (kg/ha)</th>
+                  <th className="p-2 border-b">Total ({plotArea} ha)</th>
+                  {customCost.hasAnyPrice && <th className="p-2 border-b text-right">Custo Est.</th>}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {selectedCustomRx.items.map((item) => {
+                  const totalKg = Math.round(item.doseKgHa * plotArea);
+                  const bags = Math.ceil(totalKg / 50);
+                  const itemCostHa = computeItemCostPerHa(item);
+                  const itemCostPlot = itemCostHa * plotArea;
+                  return (
+                    <tr key={item.id}>
+                      <td className="p-2">
+                        <span className="font-bold text-gray-900 block">{item.phaseName}</span>
+                        <span className="text-[10px] text-gray-500">{item.timingLabel}</span>
+                      </td>
+                      <td className="p-2 text-[11px] text-gray-700">{item.method}</td>
+                      <td className="p-2">
+                        <span className="font-semibold text-gray-900 block">{item.productName}</span>
+                        <span className="font-mono text-[10px] text-gray-600">
+                          {formatGuaranteesSummary(item.guarantees)}
+                        </span>
+                      </td>
+                      <td className="p-2 font-bold">{item.doseKgHa.toFixed(1)} kg/ha</td>
+                      <td className="p-2 font-bold text-[#173F2B]">
+                        {totalKg.toLocaleString('pt-BR')} kg ({bags} sc 50kg)
+                      </td>
+                      {customCost.hasAnyPrice && (
+                        <td className="p-2 text-right">
+                          <span className="font-bold text-gray-900 block">{formatCurrencyBRL(itemCostPlot)}</span>
+                          <span className="text-[10px] text-gray-500">{formatCurrencyBRL(itemCostHa)}/ha</span>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+
+            {/* Resumo dos 10 nutrientes fornecidos */}
+            <div className="bg-gray-50 p-3 rounded-lg border border-gray-200 space-y-2 text-[11px]">
+              <p className="font-bold text-gray-800 uppercase text-[10px]">
+                Total de Nutrientes Fornecidos (Macros, Secundários e Micronutrientes — kg/ha):
+              </p>
+              <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5 text-center">
+                {NUTRIENT_FIELDS.map((f) => (
+                  <div key={f.key} className="bg-white p-1.5 rounded border border-gray-200">
+                    <span className="text-[9px] font-bold text-gray-500 block">{f.symbol}</span>
+                    <span className="font-black text-gray-900">{customSupplied[f.key].toFixed(f.decimals)}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="text-[10px] text-gray-600 pt-1 flex flex-wrap justify-between gap-2">
+                <span>
+                  Referência oficial ({selectedCustomRx.referenceSnapshot.sourceTitle}): N {selectedCustomRx.referenceSnapshot.n} • P₂O₅ {selectedCustomRx.referenceSnapshot.p2o5} • K₂O {selectedCustomRx.referenceSnapshot.k2o} kg/ha
+                </span>
+                {customCost.hasAnyPrice && (
+                  <span className="font-extrabold text-[#173F2B]">
+                    Investimento Total: {formatCurrencyBRL(customCost.totalCostPlot)} ({formatCurrencyBRL(customCost.totalCostPerHa)}/ha)
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {selectedCustomRx.justification && (
+              <div className="p-3 bg-white border border-gray-200 rounded-lg text-[11px] text-gray-700">
+                <strong className="text-gray-900">Justificativa Técnica do Agrônomo:</strong> {selectedCustomRx.justification}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div>
+            <h3 className="text-xs font-bold text-[#173F2B] uppercase tracking-wider mb-2 border-b pb-1">
+              3. Plano de Adubação & Nutrição (Cultura: {fertilization.crop} - {fertilization.yieldGoal})
+            </h3>
+            <table className="w-full text-xs text-left border border-gray-200">
+              <thead className="bg-gray-100 font-bold text-[10px] text-gray-700 uppercase">
+                <tr>
+                  <th className="p-2 border-b">Aplicação</th>
+                  <th className="p-2 border-b">Fertilizante</th>
+                  <th className="p-2 border-b">Garantia</th>
+                  <th className="p-2 border-b">Dose (kg/ha)</th>
+                  <th className="p-2 border-b">Total Talhão ({plotArea} ha)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {fertilization.commercialPlan.map((c, i) => (
+                  <tr key={i}>
+                    <td className="p-2 font-bold">{c.timing}</td>
+                    <td className="p-2 font-semibold text-gray-900">{c.fertilizerName}</td>
+                    <td className="p-2 font-mono text-[10px] text-gray-600">{c.guarantee}</td>
+                    <td className="p-2">{c.doseKgHa} kg/ha</td>
+                    <td className="p-2 font-bold text-[#173F2B]">
+                      {c.totalKg.toLocaleString('pt-BR')} kg ({Math.ceil(c.totalKg / 50)} sc 50kg)
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
 
         {/* 4. Termo de Apoio à Decisão e Responsabilidade Agronômica (Requisito 17 da especificação) */}
         <div className="p-3.5 bg-gray-50 rounded-lg border border-gray-300 text-[10px] text-gray-600 space-y-1 leading-relaxed">
@@ -234,9 +376,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         {/* Rodapé e Assinaturas */}
         <div className="pt-6 border-t flex items-end justify-between text-xs">
           <div>
-            <div className="w-48 border-b border-gray-400 mb-1"></div>
-            <p className="font-bold text-gray-800">Engenheiro(a) Agrônomo(a) Responsável</p>
-            <p className="text-[10px] text-gray-500">CREA-BA • Visto / Assinatura</p>
+            <div className="w-56 border-b border-gray-400 mb-1"></div>
+            <p className="font-bold text-gray-800">
+              {selectedCustomRx?.agronomistName || 'Engenheiro(a) Agrônomo(a) Responsável'}
+            </p>
+            <p className="text-[10px] text-gray-500">
+              {selectedCustomRx?.agronomistCrea || 'CREA-BA'} • Visto / Assinatura
+            </p>
           </div>
 
           <div className="text-right flex items-center space-x-3">
