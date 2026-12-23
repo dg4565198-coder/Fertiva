@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { SoilSample, UserRole } from '../types';
+import { SoilSample, UserRole, SavedInterpretation } from '../types';
 import { calculateIndices, diagnoseAttributes } from '../lib/agronomicEngine';
+import { InterpretationHistoryPanel } from '../components/InterpretationHistoryPanel';
 import {
   Activity,
   Layers,
@@ -11,7 +12,9 @@ import {
   Eye,
   Info,
   SlidersHorizontal,
-  CheckCircle2
+  CheckCircle2,
+  Save,
+  BookmarkCheck
 } from 'lucide-react';
 import { NavTab } from '../components/Sidebar';
 
@@ -19,6 +22,11 @@ interface InterpretationViewProps {
   sample: SoilSample | null;
   samplesList: SoilSample[];
   currentRole: UserRole;
+  currentUserName?: string;
+  savedInterpretations?: SavedInterpretation[];
+  onSaveInterpretation?: (record: SavedInterpretation) => void;
+  onSaveInterpretationsBatch?: (records: SavedInterpretation[]) => void;
+  onDeleteInterpretation?: (id: string) => void;
   onSelectSample: (s: SoilSample) => void;
   onNavigate: (tab: NavTab) => void;
 }
@@ -27,6 +35,11 @@ export const InterpretationView: React.FC<InterpretationViewProps> = ({
   sample,
   samplesList,
   currentRole,
+  currentUserName,
+  savedInterpretations = [],
+  onSaveInterpretation,
+  onSaveInterpretationsBatch,
+  onDeleteInterpretation,
   onSelectSample,
   onNavigate
 }) => {
@@ -34,6 +47,10 @@ export const InterpretationView: React.FC<InterpretationViewProps> = ({
   const [viewMode, setViewMode] = useState<'produtor' | 'profissional'>(
     currentRole === 'produtor' ? 'produtor' : 'profissional'
   );
+  const defaultSeason = `${new Date().getFullYear()}/${new Date().getFullYear() + 1}`;
+  const [season, setSeason] = useState(defaultSeason);
+  const [notes, setNotes] = useState('');
+  const [savedFeedback, setSavedFeedback] = useState<string | null>(null);
 
   if (!sample) {
     return (
@@ -57,6 +74,64 @@ export const InterpretationView: React.FC<InterpretationViewProps> = ({
   const pairedSubsurface = sample.depthStartCm === 0
     ? samplesList.find((s) => s.plotId === sample.plotId && s.depthStartCm >= 20 && s.id !== sample.id)
     : null;
+
+  const savedSampleIds = new Set(savedInterpretations.map((r) => r.sampleId));
+  const latestSavedForCurrent = savedInterpretations.find((r) => r.sampleId === sample.id) || null;
+
+  const buildSnapshot = (s: SoilSample, noteText?: string): SavedInterpretation => ({
+    id: `interp-${s.id}-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+    sampleId: s.id,
+    plotId: s.plotId,
+    plotName: s.plotName,
+    propertyName: s.propertyName,
+    labName: s.labName,
+    labReportNumber: s.labReportNumber,
+    sampleDate: s.sampleDate,
+    depthStartCm: s.depthStartCm,
+    depthEndCm: s.depthEndCm,
+    season: season.trim() || defaultSeason,
+    notes: noteText?.trim() || undefined,
+    savedBy: currentUserName || undefined,
+    savedAt: new Date().toISOString(),
+    derived: calculateIndices(s),
+    diagnostics: diagnoseAttributes(s),
+    rawSnapshot: {
+      phH2o: s.phH2o,
+      pMehlich1: s.pMehlich1,
+      kCmolc: s.kCmolc,
+      caCmolc: s.caCmolc,
+      mgCmolc: s.mgCmolc,
+      alCmolc: s.alCmolc,
+      hAlCmolc: s.hAlCmolc,
+      moGKg: s.moGKg,
+      clayPercent: s.clayPercent
+    }
+  });
+
+  const showTempFeedback = (msg: string) => {
+    setSavedFeedback(msg);
+    setTimeout(() => setSavedFeedback(null), 3500);
+  };
+
+  const handleSaveCurrent = () => {
+    if (!onSaveInterpretation) return;
+    onSaveInterpretation(buildSnapshot(sample, notes));
+    setNotes('');
+    showTempFeedback(`Interpretação de ${sample.plotName} (${sample.depthStartCm}–${sample.depthEndCm} cm) salva no histórico!`);
+  };
+
+  const handleSaveAllFromReport = () => {
+    const targetSamples = samplesList.filter((s) => s.labReportNumber === sample.labReportNumber);
+    const listToSave = targetSamples.length > 0 ? targetSamples : samplesList;
+    const records = listToSave.map((s) => buildSnapshot(s, notes));
+    if (onSaveInterpretationsBatch) {
+      onSaveInterpretationsBatch(records);
+    } else if (onSaveInterpretation) {
+      records.forEach((r) => onSaveInterpretation(r));
+    }
+    setNotes('');
+    showTempFeedback(`${records.length} interpretações arquivadas no histórico!`);
+  };
 
   return (
     <div className="space-y-6">
@@ -145,7 +220,7 @@ export const InterpretationView: React.FC<InterpretationViewProps> = ({
                       : 'bg-white/10 hover:bg-white/20 text-gray-200 border border-white/10'
                   }`}
                 >
-                  <span className={`w-2 h-2 rounded-full ${isActive ? 'bg-[#2F7D32]' : 'bg-gray-400'}`}></span>
+                  <span className={`w-2 h-2 rounded-full ${isActive ? 'bg-[#2F7D32]' : savedSampleIds.has(s.id) ? 'bg-[#8BC34A]' : 'bg-gray-400'}`}></span>
                   <span>{s.plotName}</span>
                   <span
                     className={`text-[10px] px-1.5 py-0.5 rounded-md ${
@@ -154,6 +229,9 @@ export const InterpretationView: React.FC<InterpretationViewProps> = ({
                   >
                     {s.depthStartCm}-{s.depthEndCm} cm
                   </span>
+                  {savedSampleIds.has(s.id) && (
+                    <CheckCircle2 className={`w-3.5 h-3.5 ${isActive ? 'text-emerald-700' : 'text-[#8BC34A]'}`} />
+                  )}
                 </button>
               );
             })}
@@ -346,6 +424,70 @@ export const InterpretationView: React.FC<InterpretationViewProps> = ({
         </div>
       )}
 
+      {/* Barra de Salvamento no Histórico */}
+      <div className="bg-white p-4 rounded-2xl border border-emerald-200 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex-1 grid grid-cols-1 sm:grid-cols-4 gap-2.5 text-xs">
+          <div>
+            <label className="block text-[10px] font-bold text-gray-500 uppercase mb-0.5">Safra / Ciclo</label>
+            <input
+              type="text"
+              value={season}
+              onChange={(e) => setSeason(e.target.value)}
+              placeholder="2026/2027"
+              className="w-full px-2.5 py-1.5 rounded-lg border border-gray-300 font-semibold text-gray-900"
+            />
+          </div>
+          <div className="sm:col-span-3">
+            <label className="block text-[10px] font-bold text-gray-500 uppercase mb-0.5">Observações desta Interpretação (opcional)</label>
+            <input
+              type="text"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Ex: Área com histórico de calagem em 2024; pH subsuperficial estável."
+              className="w-full px-2.5 py-1.5 rounded-lg border border-gray-300 text-gray-800"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0 pt-2 lg:pt-4">
+          <button
+            type="button"
+            onClick={handleSaveCurrent}
+            className="px-4 py-2 rounded-xl text-xs font-bold bg-[#173F2B] text-white hover:bg-[#2F7D32] flex items-center gap-1.5 shadow-xs cursor-pointer"
+          >
+            <Save className="w-3.5 h-3.5 text-[#8BC34A]" />
+            <span>Salvar no Histórico</span>
+          </button>
+          {samplesList.length > 1 && (
+            <button
+              type="button"
+              onClick={handleSaveAllFromReport}
+              className="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-900 border border-emerald-300 hover:bg-emerald-100 flex items-center gap-1.5 cursor-pointer"
+            >
+              <BookmarkCheck className="w-3.5 h-3.5 text-[#2F7D32]" />
+              <span>Salvar Todas do Laudo</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {savedFeedback && (
+        <div className="bg-emerald-600 text-white text-xs font-bold px-4 py-2.5 rounded-xl flex items-center gap-2 shadow-sm">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{savedFeedback}</span>
+        </div>
+      )}
+
+      {latestSavedForCurrent && !savedFeedback && (
+        <div className="text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 px-3.5 py-2 rounded-xl flex items-center gap-2">
+          <BookmarkCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span>
+            Este talhão/camada já possui interpretação salva no histórico em{' '}
+            <strong>{new Date(latestSavedForCurrent.savedAt).toLocaleDateString('pt-BR')}</strong> (Safra {latestSavedForCurrent.season}).
+          </span>
+        </div>
+      )}
+
       {/* Próximo Passo: Direcionamento para Calagem e Gessagem OU Próximo Talhão */}
       <div className="bg-[#173F2B] text-white p-6 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
         <div>
@@ -373,6 +515,17 @@ export const InterpretationView: React.FC<InterpretationViewProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Histórico Salvo & Comparativo entre Talhões / Safras */}
+      <InterpretationHistoryPanel
+        savedInterpretations={savedInterpretations}
+        activeSampleId={sample.id}
+        onOpenSampleById={(sampleId) => {
+          const found = samplesList.find((s) => s.id === sampleId);
+          if (found) onSelectSample(found);
+        }}
+        onDeleteInterpretation={(id) => onDeleteInterpretation?.(id)}
+      />
     </div>
   );
 };

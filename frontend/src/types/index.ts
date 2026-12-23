@@ -251,3 +251,37 @@ export interface CustomPrescription {
   createdAt: string;
   updatedAt: string;
 }
+
+// ======================================================
+// HISTÓRICO SALVO DE INTERPRETAÇÕES DE SOLO (SNAPSHOT)
+// ======================================================
+
+export interface SavedInterpretation {
+  id: string;
+  sampleId: string;
+  plotId: string;
+  plotName: string;
+  propertyName: string;
+  labName: string;
+  labReportNumber: string;
+  sampleDate: string;
+  depthStartCm: number;
+  depthEndCm: number;
+  season: string;
+  notes?: string;
+  savedBy?: string;
+  savedAt: string;
+  derived: DerivedIndices;
+  diagnostics: AttributeDiagnostic[];
+  rawSnapshot: {
+    phH2o?: number;
+    pMehlich1?: number;
+    kCmolc?: number;
+    caCmolc?: number;
+    mgCmolc?: number;
+    alCmolc?: number;
+    hAlCmolc?: number;
+    moGKg?: number;
+    clayPercent?: number;
+  };
+}

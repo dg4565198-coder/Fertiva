@@ -13,9 +13,10 @@ import { LibraryView } from './views/LibraryView';
 import { ReportsView } from './views/ReportsView';
 import { AdminView } from './views/AdminView';
 
-import { Property, Plot, SoilSample, UserAccount, SubscriptionTier, TechnicalReference, CustomPrescription } from './types';
+import { Property, Plot, SoilSample, UserAccount, SubscriptionTier, TechnicalReference, CustomPrescription, SavedInterpretation } from './types';
 import { INITIAL_USERS, DEMO_PROPERTIES, DEMO_PLOTS, DEMO_SOIL_SAMPLES, TECHNICAL_REFERENCES_CATALOG } from './data/mockData';
 import { loadCustomPrescriptions, saveCustomPrescriptions } from './lib/customPrescriptionStorage';
+import { loadSavedInterpretations, persistSavedInterpretations } from './lib/interpretationStorage';
 
 export function App() {
   const [currentTab, setCurrentTab] = useState<NavTab>('dashboard');
@@ -168,6 +169,35 @@ export function App() {
 
   const activeCustomPrescription =
     customPrescriptions.find((r) => r.id === activePrescriptionId) || null;
+
+  // Histórico salvo de interpretações de solo (snapshots imutáveis)
+  const [savedInterpretations, setSavedInterpretations] = useState<SavedInterpretation[]>(() =>
+    loadSavedInterpretations()
+  );
+
+  const handleSaveInterpretation = (record: SavedInterpretation) => {
+    setSavedInterpretations((prev) => {
+      const updated = [record, ...prev];
+      persistSavedInterpretations(updated);
+      return updated;
+    });
+  };
+
+  const handleSaveInterpretationsBatch = (records: SavedInterpretation[]) => {
+    setSavedInterpretations((prev) => {
+      const updated = [...records, ...prev];
+      persistSavedInterpretations(updated);
+      return updated;
+    });
+  };
+
+  const handleDeleteInterpretation = (id: string) => {
+    setSavedInterpretations((prev) => {
+      const updated = prev.filter((item) => item.id !== id);
+      persistSavedInterpretations(updated);
+      return updated;
+    });
+  };
 
   // Amostra e talhão selecionados (persistidos)
   const [selectedSampleId, setSelectedSampleId] = useState<string>(() => {
@@ -407,6 +437,11 @@ export function App() {
               sample={selectedSample}
               samplesList={samples}
               currentRole={currentUser.role}
+              currentUserName={currentUser.name}
+              savedInterpretations={savedInterpretations}
+              onSaveInterpretation={handleSaveInterpretation}
+              onSaveInterpretationsBatch={handleSaveInterpretationsBatch}
+              onDeleteInterpretation={handleDeleteInterpretation}
               onSelectSample={(s) => {
                 setSelectedSampleId(s.id);
                 localStorage.setItem('fertiva_selected_sample_id', s.id);
