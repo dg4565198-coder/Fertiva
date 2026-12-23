@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { UserAccount, Property, Plot, SoilSample, SubscriptionTier } from '../types';
+import { FirebaseConfigPanel } from '../components/FirebaseConfigPanel';
 import {
   ShieldAlert,
   ShieldCheck,
@@ -443,6 +444,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* PAINEL DE CONEXÃO FIREBASE (AUTH & FIRESTORE) */}
+      <FirebaseConfigPanel />
 
       {/* MODAL: EDITAR MEUS DADOS DE ADMINISTRADOR */}
       {isEditProfileOpen && (

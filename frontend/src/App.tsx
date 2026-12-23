@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Header } from './components/Header';
 import { Sidebar, NavTab } from './components/Sidebar';
 import { AuthModal } from './components/AuthModal';
@@ -17,6 +17,18 @@ import { Property, Plot, SoilSample, UserAccount, SubscriptionTier, TechnicalRef
 import { INITIAL_USERS, DEMO_PROPERTIES, DEMO_PLOTS, DEMO_SOIL_SAMPLES, TECHNICAL_REFERENCES_CATALOG } from './data/mockData';
 import { loadCustomPrescriptions, saveCustomPrescriptions } from './lib/customPrescriptionStorage';
 import { loadSavedInterpretations, persistSavedInterpretations } from './lib/interpretationStorage';
+import {
+  isFirebaseActive,
+  subscribeToAuthState,
+  fetchAllUserCloudData,
+  syncPropertyToFirestore,
+  syncPlotToFirestore,
+  syncSampleToFirestore,
+  syncPrescriptionToFirestore,
+  deletePrescriptionFromFirestore,
+  syncInterpretationToFirestore,
+  deleteInterpretationFromFirestore
+} from './lib/firebase';
 
 export function App() {
   const [currentTab, setCurrentTab] = useState<NavTab>('dashboard');
@@ -143,6 +155,9 @@ export function App() {
       saveCustomPrescriptions(updated);
       return updated;
     });
+    if (isFirebaseActive()) {
+      void syncPrescriptionToFirestore(rx);
+    }
     if (setAsActive) {
       setActivePrescriptionId(rx.id);
       localStorage.setItem('fertiva_active_custom_rx_id', rx.id);
@@ -155,6 +170,9 @@ export function App() {
       saveCustomPrescriptions(updated);
       return updated;
     });
+    if (isFirebaseActive()) {
+      void deletePrescriptionFromFirestore(id);
+    }
     if (activePrescriptionId === id) {
       setActivePrescriptionId(null);
       localStorage.removeItem('fertiva_active_custom_rx_id');
@@ -181,6 +199,9 @@ export function App() {
       persistSavedInterpretations(updated);
       return updated;
     });
+    if (isFirebaseActive()) {
+      void syncInterpretationToFirestore(record);
+    }
   };
 
   const handleSaveInterpretationsBatch = (records: SavedInterpretation[]) => {
@@ -189,6 +210,11 @@ export function App() {
       persistSavedInterpretations(updated);
       return updated;
     });
+    if (isFirebaseActive()) {
+      records.forEach((r) => {
+        void syncInterpretationToFirestore(r);
+      });
+    }
   };
 
   const handleDeleteInterpretation = (id: string) => {
@@ -197,7 +223,43 @@ export function App() {
       persistSavedInterpretations(updated);
       return updated;
     });
+    if (isFirebaseActive()) {
+      void deleteInterpretationFromFirestore(id);
+    }
   };
+
+  // Sincronização automática com Firebase Auth & Firestore quando configurado
+  useEffect(() => {
+    if (!isFirebaseActive()) return;
+    const unsubscribe = subscribeToAuthState(async (fbUser) => {
+      if (!fbUser) return;
+      setCurrentUser(fbUser);
+      localStorage.setItem('fertiva_current_user', JSON.stringify(fbUser));
+
+      const cloud = await fetchAllUserCloudData(fbUser.id);
+      if (cloud.properties.length > 0) {
+        setProperties(cloud.properties);
+        localStorage.setItem('fertiva_properties', JSON.stringify(cloud.properties));
+      }
+      if (cloud.plots.length > 0) {
+        setPlots(cloud.plots);
+        localStorage.setItem('fertiva_plots', JSON.stringify(cloud.plots));
+      }
+      if (cloud.samples.length > 0) {
+        setSamples(cloud.samples);
+        localStorage.setItem('fertiva_samples', JSON.stringify(cloud.samples));
+      }
+      if (cloud.customPrescriptions.length > 0) {
+        setCustomPrescriptions(cloud.customPrescriptions);
+        saveCustomPrescriptions(cloud.customPrescriptions);
+      }
+      if (cloud.savedInterpretations.length > 0) {
+        setSavedInterpretations(cloud.savedInterpretations);
+        persistSavedInterpretations(cloud.savedInterpretations);
+      }
+    });
+    return unsubscribe;
+  }, []);
 
   // Amostra e talhão selecionados (persistidos)
   const [selectedSampleId, setSelectedSampleId] = useState<string>(() => {
@@ -283,6 +345,9 @@ export function App() {
       localStorage.setItem('fertiva_properties', JSON.stringify(updated));
       return updated;
     });
+    if (isFirebaseActive()) {
+      void syncPropertyToFirestore(newProp);
+    }
   };
 
   const handleAddPlot = (newPlot: Plot) => {
@@ -291,6 +356,9 @@ export function App() {
       localStorage.setItem('fertiva_plots', JSON.stringify(updated));
       return updated;
     });
+    if (isFirebaseActive()) {
+      void syncPlotToFirestore(newPlot);
+    }
   };
 
   const handleAddSample = (
@@ -311,6 +379,9 @@ export function App() {
         };
         setProperties([newFarm]);
         localStorage.setItem('fertiva_properties', JSON.stringify([newFarm]));
+        if (isFirebaseActive()) {
+          void syncPropertyToFirestore(newFarm);
+        }
       }
       const newPlot: Plot = {
         id: newSample.plotId,
@@ -325,6 +396,9 @@ export function App() {
         localStorage.setItem('fertiva_plots', JSON.stringify(updated));
         return updated;
       });
+      if (isFirebaseActive()) {
+        void syncPlotToFirestore(newPlot);
+      }
     }
 
     setSamples((prev) => {
@@ -332,6 +406,9 @@ export function App() {
       localStorage.setItem('fertiva_samples', JSON.stringify(updated));
       return updated;
     });
+    if (isFirebaseActive()) {
+      void syncSampleToFirestore(newSample);
+    }
     setSelectedSampleId(newSample.id);
     localStorage.setItem('fertiva_selected_sample_id', newSample.id);
   };
@@ -348,6 +425,11 @@ export function App() {
         localStorage.setItem('fertiva_plots', JSON.stringify(updated));
         return updated;
       });
+      if (isFirebaseActive()) {
+        newPlotsList.forEach((p) => {
+          void syncPlotToFirestore(p);
+        });
+      }
     }
 
     setSamples((prev) => {
@@ -357,6 +439,11 @@ export function App() {
       localStorage.setItem('fertiva_samples', JSON.stringify(updated));
       return updated;
     });
+    if (isFirebaseActive()) {
+      newSamplesList.forEach((s) => {
+        void syncSampleToFirestore(s);
+      });
+    }
 
     if (newSamplesList.length > 0) {
       setSelectedSampleId(newSamplesList[0].id);
